@@ -1,0 +1,7 @@
+kind: BUG FIXES
+body: 'resource/tls_self_signed_cert, resource/tls_locally_signed_cert: Prevent the
+  certificate `validity_end_time` (`NotAfter`) from overflowing to a date before `validity_start_time`
+  (`NotBefore`) when a large `validity_period_hours` value is used'
+time: 2026-07-16T00:00:00.000000000Z
+custom:
+  Issue: "554"

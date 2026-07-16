@@ -123,7 +123,7 @@ func createCertificate(ctx context.Context, template, parent *x509.Certificate, 
 		return nil, diags
 	}
 	template.NotBefore = overridableTimeFunc()
-	template.NotAfter = template.NotBefore.Add(time.Duration(validityPeriodHours) * time.Hour)
+	template.NotAfter = addHours(template.NotBefore, validityPeriodHours)
 
 	// Set serial-number on the template
 	serialNumberLimit := new(big.Int).Lsh(big.NewInt(1), 128)
@@ -298,8 +298,7 @@ func modifyPlanIfCertificateReadyForRenewal(ctx context.Context, req *resource.M
 	currentTime := overridableTimeFunc()
 
 	// Determine the time from which an "early renewal" is possible
-	earlyRenewalPeriod := time.Duration(-earlyRenewalHours) * time.Hour
-	earlyRenewalTime := validityEndTime.Add(earlyRenewalPeriod)
+	earlyRenewalTime := addHours(validityEndTime, -earlyRenewalHours)
 
 	// If "early renewal" time has passed, mark it "ready for renewal"
 	timeToEarlyRenewal := earlyRenewalTime.Sub(currentTime)
@@ -344,8 +343,7 @@ func modifyStateIfCertificateReadyForRenewal(ctx context.Context, req resource.R
 	currentTime := overridableTimeFunc()
 
 	// Determine the time from which an "early renewal" is possible
-	earlyRenewalPeriod := time.Duration(-earlyRenewalHours) * time.Hour
-	earlyRenewalTime := validityEndTime.Add(earlyRenewalPeriod)
+	earlyRenewalTime := addHours(validityEndTime, -earlyRenewalHours)
 
 	// If "early renewal" time has passed, mark it "ready for renewal"
 	timeToEarlyRenewal := earlyRenewalTime.Sub(currentTime)
@@ -354,6 +352,16 @@ func modifyStateIfCertificateReadyForRenewal(ctx context.Context, req resource.R
 		readyForRenewalPath := path.Root("ready_for_renewal")
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, readyForRenewalPath, true)...)
 	}
+}
+
+// addHours returns t shifted by the given number of hours (which may be
+// negative). Hours are added as whole days plus a sub-day remainder rather
+// than multiplying by time.Hour directly, which would overflow the int64
+// nanosecond range of time.Duration (~292 years) and silently wrap the
+// resulting time around — producing, for example, a certificate whose
+// NotAfter precedes its NotBefore for large validity_period_hours values.
+func addHours(t time.Time, hours int64) time.Time {
+	return t.AddDate(0, 0, int(hours/24)).Add(time.Duration(hours%24) * time.Hour)
 }
 
 // createSubjectDistinguishedNames return a *pkix.Name (i.e. a "Certificate Subject") if the non-empty.
